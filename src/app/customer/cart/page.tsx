@@ -9,6 +9,11 @@ import { Badge, Button, Card, EmptyState, Spinner } from '@/components/ui/primit
 import { useToast } from '@/components/ui/Toast';
 import { useCart } from '@/contexts/CartContext';
 import { useLocale } from '@/contexts/LocaleContext';
+import {
+  revalidateCartItems,
+  type CartRevalidationResult,
+  type LiveMenuItem,
+} from '@/lib/cart-revalidation';
 import { localizedField } from '@/lib/i18n/locales';
 import { formatINR } from '@/lib/utils';
 import {
@@ -52,7 +57,7 @@ function clearPendingSubmissionKey(sessionId: string): void {
 
 export default function CustomerCartPage() {
   const router = useRouter();
-  const { items, updateQuantity, removeItem, clearCart, subtotalPaise } = useCart();
+  const { items, updateQuantity, removeItem, clearCart, applyValidatedItems, subtotalPaise } = useCart();
   const { toast } = useToast();
   const { locale, t } = useLocale();
 
@@ -62,21 +67,43 @@ export default function CustomerCartPage() {
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [revalidationNotice, setRevalidationNotice] = useState<CartRevalidationResult | null>(null);
+  const [changesConfirmed, setChangesConfirmed] = useState(true);
   const submitErrorRef = useRef<HTMLParagraphElement>(null);
+  const revalidatedRef = useRef(false);
 
   useEffect(() => {
     fetch('/api/customer/context', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((json: CustomerContextPayload) => {
+      .then(async (json: CustomerContextPayload) => {
         setCtx(json);
         if (json.dining) {
           if (!json.dining.restaurant.paymentConfig.allowCash && json.dining.restaurant.paymentConfig.allowOnline) {
             setPaymentMethod('UPI');
           }
+          if (items.length > 0 && !revalidatedRef.current) {
+            revalidatedRef.current = true;
+            try {
+              const menuRes = await fetch('/api/customer/menu', { cache: 'no-store' });
+              if (menuRes.ok) {
+                const menuJson = (await menuRes.json()) as { items?: LiveMenuItem[] };
+                if (Array.isArray(menuJson.items)) {
+                  const result = revalidateCartItems(items, menuJson.items);
+                  if (result.hasChanges) {
+                    applyValidatedItems(result.updatedItems);
+                    setRevalidationNotice(result);
+                    setChangesConfirmed(false);
+                  }
+                }
+              }
+            } catch {
+              // Non-blocking revalidation check
+            }
+          }
         }
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [items, applyValidatedItems]);
 
   if (loading) return <Spinner label={t('cart.loading')} />;
 
@@ -216,6 +243,40 @@ export default function CustomerCartPage() {
         <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           {t('common.restaurantClosed')}
         </p>
+      )}
+
+      {revalidationNotice?.hasChanges && !changesConfirmed && (
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-sm text-amber-950">
+          <p className="font-semibold">Your cart was updated to match the live menu</p>
+          {revalidationNotice.removedItems.length > 0 && (
+            <ul className="list-disc pl-5 text-xs space-y-0.5">
+              {revalidationNotice.removedItems.map((entry) => (
+                <li key={entry.cartItemId}>
+                  <strong>{entry.name}</strong> was removed (
+                  {entry.reason === 'option_unavailable' ? 'selected option no longer available' : 'currently unavailable'}).
+                </li>
+              ))}
+            </ul>
+          )}
+          {revalidationNotice.priceChanges.length > 0 && (
+            <ul className="list-disc pl-5 text-xs space-y-0.5">
+              {revalidationNotice.priceChanges.map((change) => (
+                <li key={change.cartItemId}>
+                  <strong>{change.name}</strong> price changed from {formatINR(change.oldUnitPaise)} to{' '}
+                  {formatINR(change.newUnitPaise)}.
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setChangesConfirmed(true)}
+            className="min-h-9 text-xs"
+          >
+            Confirm Updated Cart
+          </Button>
+        </div>
       )}
 
       <form onSubmit={handlePlaceOrder} className="grid gap-6 lg:grid-cols-12">
@@ -397,7 +458,7 @@ export default function CustomerCartPage() {
               type="submit"
               loading={submitting}
               aria-describedby={submitError ? 'cart-submit-error' : undefined}
-              disabled={!allowCash && !allowOnline}
+              disabled={(!allowCash && !allowOnline) || !changesConfirmed}
               className="w-full min-h-11 mt-2"
             >
               {t('cart.placeOrder', { amount: formatINR(pricing.totalAmountPaise) })}
