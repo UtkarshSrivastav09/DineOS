@@ -138,7 +138,9 @@ export async function ensureReceiptForOrder(orderId: string) {
       phone: profileRow?.phone ?? null,
     },
     items: items.map((it) => {
-      const taxLine = frozenItemsByMenuId.get(it.menuItemId) ?? frozenItemsByMenuId.get(it.itemNameSnapshot);
+      const taxLine =
+        (it.menuItemId ? frozenItemsByMenuId.get(it.menuItemId) : undefined) ??
+        frozenItemsByMenuId.get(it.itemNameSnapshot);
       return {
         name: it.itemNameSnapshot,
         quantity: it.quantity,
