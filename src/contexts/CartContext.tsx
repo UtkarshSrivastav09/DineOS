@@ -101,7 +101,7 @@ function sanitizePersistedItem(raw: unknown): CartItem | null {
       categoryId: item.menuItem.categoryId,
       name: item.menuItem.name,
       pricePaise: item.menuItem.pricePaise,
-      dietaryType: item.menuItem.dietaryType,
+      dietaryType: item.menuItem.dietaryType ?? 'VEG',
       imageUrl: item.menuItem.imageUrl ?? null,
       prepTimeMinutes: item.menuItem.prepTimeMinutes ?? 0,
       translations: item.menuItem.translations,

@@ -270,7 +270,7 @@ export default function CustomerCartPage() {
           )}
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             onClick={() => setChangesConfirmed(true)}
             className="min-h-9 text-xs"
           >
