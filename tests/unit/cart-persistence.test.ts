@@ -159,6 +159,8 @@ describe('cart persistence and revalidation', () => {
     } finally {
       if (originalDescriptor) {
         Object.defineProperty(window, 'localStorage', originalDescriptor);
+      } else {
+        delete (window as unknown as { localStorage?: Storage }).localStorage;
       }
     }
   });
@@ -166,12 +168,12 @@ describe('cart persistence and revalidation', () => {
   it('falls back to sessionStorage when localStorage passes probe but fails on actual cart write', () => {
     const scope = buildCartScopeKey({ restaurantId: 'r1', tableId: 't1', sessionId: 's1' });
     const key = storageKeyForScope(scope);
-    const localSetItem = window.localStorage.setItem.bind(window.localStorage);
-    vi.spyOn(window.localStorage, 'setItem').mockImplementation((k: string, v: string) => {
-      if (k === key) {
+    const protoSetItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (this === window.localStorage && k === key) {
         throw new DOMException('Quota exceeded', 'QuotaExceededError');
       }
-      localSetItem(k, v);
+      return protoSetItem.call(this, k, v);
     });
 
     expect(writeStoredCart(scope, [sampleItem()])).toBe(true);
