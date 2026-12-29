@@ -75,35 +75,42 @@ export default function CustomerCartPage() {
   useEffect(() => {
     fetch('/api/customer/context', { cache: 'no-store' })
       .then((r) => r.json())
-      .then(async (json: CustomerContextPayload) => {
+      .then((json: CustomerContextPayload) => {
         setCtx(json);
         if (json.dining) {
           if (!json.dining.restaurant.paymentConfig.allowCash && json.dining.restaurant.paymentConfig.allowOnline) {
             setPaymentMethod('UPI');
           }
-          if (items.length > 0 && !revalidatedRef.current) {
-            revalidatedRef.current = true;
-            try {
-              const menuRes = await fetch('/api/customer/menu', { cache: 'no-store' });
-              if (menuRes.ok) {
-                const menuJson = (await menuRes.json()) as { items?: LiveMenuItem[] };
-                if (Array.isArray(menuJson.items)) {
-                  const result = revalidateCartItems(items, menuJson.items);
-                  if (result.hasChanges) {
-                    applyValidatedItems(result.updatedItems);
-                    setRevalidationNotice(result);
-                    setChangesConfirmed(false);
-                  }
-                }
-              }
-            } catch {
-              // Non-blocking revalidation check
-            }
-          }
         }
       })
       .finally(() => setLoading(false));
-  }, [items, applyValidatedItems]);
+  }, []);
+
+  useEffect(() => {
+    if (!ctx?.dining || items.length === 0 || revalidatedRef.current) return;
+    let active = true;
+    (async () => {
+      try {
+        const menuRes = await fetch('/api/customer/menu', { cache: 'no-store' });
+        if (!active || !menuRes.ok) return;
+        revalidatedRef.current = true;
+        const menuJson = (await menuRes.json()) as { items?: LiveMenuItem[] };
+        if (Array.isArray(menuJson.items)) {
+          const result = revalidateCartItems(items, menuJson.items);
+          if (result.hasChanges) {
+            applyValidatedItems(result.updatedItems);
+            setRevalidationNotice(result);
+            setChangesConfirmed(false);
+          }
+        }
+      } catch {
+        // Non-blocking revalidation check
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [ctx, items, applyValidatedItems]);
 
   if (loading) return <Spinner label={t('cart.loading')} />;
 

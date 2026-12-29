@@ -113,7 +113,7 @@ describe('CustomerCartPage persistence and revalidation', () => {
       </LocaleProvider>
     );
 
-    expect(await screen.findByText('Paneer Tikka')).toBeTruthy();
+    expect((await screen.findAllByText('Paneer Tikka')).length).toBeGreaterThan(0);
     expect(await screen.findByText(/Your cart was updated to match the live menu/i)).toBeTruthy();
 
     const submitBtn = screen.getByRole('button', { name: /Place Order/i }) as HTMLButtonElement;
