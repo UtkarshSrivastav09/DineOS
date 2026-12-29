@@ -382,6 +382,28 @@ export function allocateProportionalTaxForRefund(input: {
   };
 }
 
+/**
+ * Computes proportional tax/CGST/SGST/service-charge for cancelled orders or voided items
+ * using the order's immutable tax breakdown.
+ */
+export function allocateOrderVoidTaxBreakdown(input: {
+  orderTotalPaise: number;
+  orderTaxPaise: number;
+  orderCgstPaise?: number;
+  orderSgstPaise?: number;
+  orderServiceChargePaise?: number;
+  voidedAmountPaise: number;
+}): ProportionalRefundTaxResult {
+  return allocateProportionalTaxForRefund({
+    orderTotalPaise: input.orderTotalPaise,
+    orderTaxPaise: input.orderTaxPaise,
+    orderCgstPaise: input.orderCgstPaise,
+    orderSgstPaise: input.orderSgstPaise,
+    orderServiceChargePaise: input.orderServiceChargePaise,
+    refundAmountPaise: input.voidedAmountPaise,
+  });
+}
+
 export function resolveReceiptDocumentType(
   taxConfig: Pick<TaxConfig, 'gstin' | 'legalName'>,
   paymentStatus: string

@@ -223,4 +223,31 @@ describe('restaurant tax configuration and immutable breakdowns', () => {
       }).success
     ).toBe(false);
   });
+
+  it('reconciles item-level tax, CGST, and SGST sums with order-level totals for small and odd amounts', () => {
+    const pricing = calculateConfigurableOrderPricing({
+      lines: [
+        { menuItemId: 'a', itemNameSnapshot: 'Chai', basePricePaise: 101, customizations: [], quantity: 1 },
+        { menuItemId: 'b', itemNameSnapshot: 'Bun', basePricePaise: 103, customizations: [], quantity: 1 },
+        { menuItemId: 'c', itemNameSnapshot: 'Puff', basePricePaise: 105, customizations: [], quantity: 1 },
+      ],
+      taxConfig: {
+        taxRatePercent: 5,
+        cgstPercent: 2.5,
+        sgstPercent: 2.5,
+        pricesIncludeTax: false,
+        serviceChargePercent: 0,
+      },
+    });
+
+    const tax = pricing.pricingSnapshot.tax!;
+    const itemTaxSum = tax.items.reduce((s, it) => s + it.taxAmountPaise, 0);
+    const itemCgstSum = tax.items.reduce((s, it) => s + it.cgstPaise, 0);
+    const itemSgstSum = tax.items.reduce((s, it) => s + it.sgstPaise, 0);
+
+    expect(itemTaxSum).toBe(tax.taxAmountPaise);
+    expect(itemCgstSum).toBe(tax.cgstPaise);
+    expect(itemSgstSum).toBe(tax.sgstPaise);
+    expect(tax.cgstPaise + tax.sgstPaise).toBe(tax.taxAmountPaise);
+  });
 });

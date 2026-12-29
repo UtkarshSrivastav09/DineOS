@@ -338,6 +338,57 @@ export function calculateConfigurableOrderPricing(input: ConfigurablePricingInpu
       : 0;
   const totalSgstPaise = Math.max(0, taxAmountPaise - totalCgstPaise);
 
+  // Reconcile item-level tax, CGST, and SGST with order-level totals so both levels always match.
+  const itemTaxSum = taxItems.reduce((sum, item) => sum + item.taxAmountPaise, 0);
+  const taxDiff = taxAmountPaise - itemTaxSum;
+  if (taxDiff !== 0 && taxItems.length > 0) {
+    const adjustableIndices = taxItems
+      .map((item, idx) => ({ idx, weight: item.taxRatePercent > 0 ? item.grossLinePaise : 0 }))
+      .filter((entry) => entry.weight > 0)
+      .sort((a, b) => b.weight - a.weight);
+    const targets = adjustableIndices.length > 0
+      ? adjustableIndices
+      : taxItems.map((_, idx) => ({ idx, weight: 1 }));
+    const step = taxDiff > 0 ? 1 : -1;
+    let remaining = Math.abs(taxDiff);
+    let cursor = 0;
+    while (remaining > 0) {
+      const targetIdx = targets[cursor % targets.length].idx;
+      const item = taxItems[targetIdx];
+      if (step > 0 || item.taxAmountPaise > 0) {
+        item.taxAmountPaise += step;
+        if (pricesIncludeTax) {
+          item.taxableAmountPaise = Math.max(0, item.grossLinePaise - item.discountSharePaise - item.taxAmountPaise);
+        }
+        remaining -= 1;
+      }
+      cursor += 1;
+      if (cursor > targets.length * (Math.abs(taxDiff) + 2)) break;
+    }
+  }
+
+  // Reconcile item CGST/SGST so sums equal totalCgstPaise and totalSgstPaise.
+  for (const item of taxItems) {
+    item.cgstPaise =
+      item.taxRatePercent > 0 && item.taxAmountPaise > 0
+        ? roundPaise(item.taxAmountPaise * item.cgstPercent / item.taxRatePercent, roundingMode)
+        : 0;
+    item.sgstPaise = Math.max(0, item.taxAmountPaise - item.cgstPaise);
+  }
+  const cgstDiff = totalCgstPaise - taxItems.reduce((sum, item) => sum + item.cgstPaise, 0);
+  if (cgstDiff !== 0 && taxItems.length > 0) {
+    const step = cgstDiff > 0 ? 1 : -1;
+    let remaining = Math.abs(cgstDiff);
+    for (let i = 0; i < taxItems.length && remaining > 0; i++) {
+      const item = taxItems[i];
+      if ((step > 0 && item.sgstPaise > 0) || (step < 0 && item.cgstPaise > 0)) {
+        item.cgstPaise += step;
+        item.sgstPaise -= step;
+        remaining -= 1;
+      }
+    }
+  }
+
   const totalAmountPaise = pricesIncludeTax
     ? discountedBase + serviceChargePaise
     : discountedBase + taxAmountPaise + serviceChargePaise;
